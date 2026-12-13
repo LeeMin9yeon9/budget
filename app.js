@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, doc, setDoc, onSnapshot, deleteField, serverTimestamp,
+  getFirestore, doc, getDoc, setDoc, onSnapshot, deleteField, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -152,10 +152,35 @@ function extractKey(text) {
   const k = m ? m[1] : String(text || "").trim();
   return KEY_RE.test(k) ? k : null;
 }
-function readKey() {
-  const fromUrl = extractKey(location.hash);
-  if (fromUrl) { store.set("familyKey", fromUrl); return fromUrl; }
-  return extractKey(store.get("familyKey"));
+// 링크가 잘리거나 잘못 복사되면 '빈 새 장부'가 열리는 것을 막기 위해,
+// 실제 데이터가 있는 장부인지 확인한 뒤에만 엽니다.
+async function familyExists(k) {
+  try {
+    const [a, b] = await Promise.all([
+      getDoc(doc(db, "families", k, "settings", "sales")),
+      getDoc(doc(db, "families", k, "travel", "main")),
+    ]);
+    return a.exists() || b.exists();
+  } catch (e) {
+    console.error(e);
+    return true; // 인터넷 문제 등으로 확인 못 하면 일단 열기
+  }
+}
+async function openFamily() {
+  const candidates = [extractKey(location.hash), extractKey(store.get("familyKey"))]
+    .filter((k, i, arr) => k && arr.indexOf(k) === i);
+  for (const k of candidates) {
+    if (await familyExists(k)) {
+      store.set("familyKey", k);
+      FKEY = k;
+      startApp();
+      return;
+    }
+  }
+  show("#key-screen");
+  if (candidates.length) {
+    $("#key-error").textContent = "이 링크로는 장부를 찾을 수 없어요. 받은 링크 전체를 다시 눌러 주거나 붙여 넣어 주세요.";
+  }
 }
 const familyLink = () => `${location.origin}${location.pathname}#k=${FKEY}`;
 let FKEY = null;
@@ -194,8 +219,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("여기에")) {
 } else {
   db = getFirestore(initializeApp(firebaseConfig));
   bindEvents();
-  FKEY = readKey();
-  if (FKEY) startApp(); else show("#key-screen");
+  openFamily();
 }
 
 function handleDbError(e) {
@@ -577,9 +601,9 @@ function bindEvents() {
     e.preventDefault();
     const k = extractKey($("#key-input").value);
     if (!k) { $("#key-error").textContent = "링크를 다시 확인해 주세요. 받은 링크 전체를 붙여 넣으면 됩니다."; return; }
-    store.set("familyKey", k);
-    FKEY = k;
-    startApp();
+    $("#key-error").textContent = "";
+    history.replaceState(null, "", `#k=${k}`);
+    openFamily();
   });
   document.querySelectorAll(".bottom-nav button").forEach((b) =>
     b.addEventListener("click", () => setTab(b.dataset.tab)));
@@ -593,6 +617,11 @@ function bindEvents() {
     }
     render();
   };
+  // 제목(연도/월)을 누르면 이번 달로 돌아오기
+  $("#period").addEventListener("click", () => {
+    S.year = today.getFullYear(); S.hy = today.getFullYear(); S.hm = today.getMonth() + 1;
+    subSales(); subHours(); render();
+  });
   $("#prev").addEventListener("click", () => step(-1));
   $("#next").addEventListener("click", () => step(1));
   $("#settings-btn").addEventListener("click", () =>
