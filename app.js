@@ -188,7 +188,7 @@ let FKEY = null;
 // 근무시간 탭 두 개: 'hours'(근무시간 1), 'hours2'(근무시간 2). 데이터와 설정은 서로 따로 저장
 const HTABS = ["hours", "hours2"];
 const HT = () => (S.tab === "hours2" ? "hours2" : "hours");
-const HNAME = () => (HT() === "hours2" ? "근무시간 2" : "근무시간 1");
+const HNAME = () => (HT() === "hours2" ? "효숙" : "윤경");
 
 /* ================= 상태 ================= */
 let db, user;
