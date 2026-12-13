@@ -1,9 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
-  onAuthStateChanged, signOut,
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {
   getFirestore, doc, setDoc, onSnapshot, deleteField, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
@@ -47,7 +43,7 @@ function th(labels) {
   return h;
 }
 function show(id) {
-  for (const s of ["#setup-screen", "#login-screen", "#app"]) $(s).classList.toggle("hidden", s !== id);
+  for (const s of ["#setup-screen", "#key-screen", "#app"]) $(s).classList.toggle("hidden", s !== id);
 }
 let toastTimer;
 function toast(msg) {
@@ -66,7 +62,7 @@ function moneyInput(input) {
 
 /* ================= 입력 창 (공통) ================= */
 // fields: [{name,label,value,type,money,hours,placeholder}] 또는 {row:[...]} (한 줄에 여러 칸)
-function openDialog({ title, fields, onSave, extra = [] }) {
+function openDialog({ title, fields, onSave, extra = [], saveLabel = "저장", savedMsg = "저장했어요" }) {
   const dlg = $("#dlg");
   const form = $("#dlg-form");
   form.replaceChildren(el("h2", "", title));
@@ -123,9 +119,9 @@ function openDialog({ title, fields, onSave, extra = [] }) {
   const cancel = el("button", "btn", "취소");
   cancel.type = "button";
   cancel.addEventListener("click", () => dlg.close());
-  const save = el("button", "btn primary", "저장");
-  save.type = "submit";
-  actions.append(cancel, save);
+  const saveBtn = el("button", "btn primary", saveLabel);
+  saveBtn.type = "submit";
+  actions.append(cancel, saveBtn);
   form.append(actions);
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -133,15 +129,31 @@ function openDialog({ title, fields, onSave, extra = [] }) {
     dlg.close();
     try {
       await onSave(v);
-      toast("저장했어요");
+      toast(savedMsg);
     } catch (err) { handleDbError(err); }
   };
   dlg.showModal();
   form.querySelector("input, textarea")?.focus();
 }
 
+/* ================= 가족 링크 (로그인 대신) ================= */
+// 데이터는 families/{가족키}/... 아래에 저장됩니다. 가족키는 링크(#k=...)로만 전달되고 코드에는 없습니다.
+const KEY_RE = /^[A-Za-z0-9]{30,}$/;
+function extractKey(text) {
+  const m = String(text || "").match(/k=([A-Za-z0-9]+)/);
+  const k = m ? m[1] : String(text || "").trim();
+  return KEY_RE.test(k) ? k : null;
+}
+function readKey() {
+  const fromUrl = extractKey(location.hash);
+  if (fromUrl) { localStorage.setItem("familyKey", fromUrl); return fromUrl; }
+  return extractKey(localStorage.getItem("familyKey"));
+}
+const familyLink = () => `${location.origin}${location.pathname}#k=${FKEY}`;
+let FKEY = null;
+
 /* ================= 상태 ================= */
-let auth, db, user;
+let db, user;
 const S = {
   tab: localStorage.getItem("tab") || "sales",
   year: today.getFullYear(),
@@ -152,96 +164,69 @@ const S = {
   travel: null,
 };
 const unsubs = {};
-let loadedOnce = false; // 한 번이라도 데이터를 읽었으면 '등록된 가족'으로 보고 오류가 나도 로그아웃시키지 않음
+const fdoc = (coll, id) => doc(db, "families", FKEY, coll, id);
 function listen(key, ref, cb) {
   unsubs[key]?.();
   unsubs[key] = onSnapshot(ref, (snap) => {
-    loadedOnce = true;
     cb(snap.exists() ? snap.data() : null);
     render();
   }, (err) => {
     handleDbError(err);
     // 일시적인 오류면 잠시 뒤 다시 연결
-    setTimeout(() => { if (auth.currentUser && key in unsubs) listen(key, ref, cb); }, 5000);
+    setTimeout(() => { if (key in unsubs) listen(key, ref, cb); }, 5000);
   });
 }
-const save = (path, data) => setDoc(doc(db, ...path), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+const save = ([coll, id], data) => setDoc(fdoc(coll, id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
 
-/* ================= 시작 / 로그인 ================= */
+/* ================= 시작 ================= */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("여기에")) {
   show("#setup-screen");
 } else {
-  const app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = getFirestore(app);
-  getRedirectResult(auth).catch(showLoginError);
-  onAuthStateChanged(auth, (u) => {
-    user = u;
-    if (u) startApp(); else stopApp();
-  });
+  db = getFirestore(initializeApp(firebaseConfig));
   bindEvents();
+  FKEY = readKey();
+  if (FKEY) startApp(); else show("#key-screen");
 }
 
-async function login() {
-  $("#login-error").textContent = "";
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  try {
-    await signInWithPopup(auth, provider);
-  } catch (e) {
-    if (["auth/popup-blocked", "auth/operation-not-supported-in-environment"].includes(e.code)) {
-      await signInWithRedirect(auth, provider);
-    } else if (!["auth/popup-closed-by-user", "auth/cancelled-popup-request"].includes(e.code)) {
-      showLoginError(e);
-    }
-  }
-}
-function showLoginError(e) {
-  if (!e) return;
-  $("#login-error").textContent = e.code === "auth/unauthorized-domain"
-    ? "이 주소가 Firebase 승인된 도메인에 없습니다."
-    : `로그인 실패: ${e.message || e.code}`;
-}
-async function handleDbError(e) {
+function handleDbError(e) {
   console.error(e);
-  if (!auth?.currentUser) return;
-  if (e.code === "permission-denied" && !loadedOnce) {
-    // 처음부터 읽기가 거부됨 = 등록되지 않은 계정
-    const email = user?.email || "";
-    stopApp();
-    await signOut(auth);
-    $("#login-error").textContent =
-      `${email} 계정은 사용 권한이 없습니다. 관리자에게 이메일 등록을 요청하세요.`;
-  } else {
-    toast(e.code === "permission-denied"
-      ? "잠시 연결이 끊겼어요. 다시 연결하는 중…"
-      : `오류: ${e.message || e.code}`);
-  }
+  toast(e.code === "permission-denied"
+    ? "이 링크로는 열 수 없어요. 가족 링크를 다시 확인해 주세요."
+    : "잠시 연결이 끊겼어요. 다시 연결하는 중…");
 }
 
 function startApp() {
+  user = true;
+  // 홈 화면에 추가할 때 링크가 함께 저장되도록 주소에 가족키를 유지
+  if (!location.hash.includes(FKEY)) history.replaceState(null, "", `#k=${FKEY}`);
   show("#app");
-  listen("salesDef", doc(db, "settings", "sales"), (d) => (S.salesDef = d));
-  listen("hoursDef", doc(db, "settings", "hours"), (d) => (S.hoursDef = d));
-  listen("travel", doc(db, "travel", "main"), (d) => (S.travel = d));
+  listen("salesDef", fdoc("settings", "sales"), (d) => (S.salesDef = d));
+  listen("hoursDef", fdoc("settings", "hours"), (d) => (S.hoursDef = d));
+  listen("travel", fdoc("travel", "main"), (d) => (S.travel = d));
   subSales();
   subHours();
   setTab(S.tab);
 }
-function stopApp() {
-  for (const k of Object.keys(unsubs)) { unsubs[k]?.(); delete unsubs[k]; }
-  loadedOnce = false;
-  show("#login-screen");
-}
 function subSales() {
   S.sales = null;
-  listen("sales", doc(db, "sales", String(S.year)), (d) => (S.sales = d));
+  listen("sales", fdoc("sales", String(S.year)), (d) => (S.sales = d));
 }
 function subHours() {
   S.hours = null;
-  listen("hours", doc(db, "hours", ymKey(S.hy, S.hm)), (d) => (S.hours = d));
+  listen("hours", fdoc("hours", ymKey(S.hy, S.hm)), (d) => (S.hours = d));
+}
+function showFamilyLink() {
+  openDialog({
+    title: "가족 링크",
+    fields: [{ name: "link", label: "이 링크를 가족에게만 보내 주세요. 링크를 연 사람은 누구나 보고 쓸 수 있어요.", value: familyLink(), type: "textarea", rows: 4 }],
+    onSave: async () => {
+      try { await navigator.clipboard.writeText(familyLink()); } catch { /* 복사 실패 시 직접 복사 */ }
+    },
+    saveLabel: "복사하기",
+    savedMsg: "링크를 복사했어요",
+  });
 }
 
 function setTab(tab) {
@@ -365,20 +350,25 @@ function salesSettings() {
       await save(["sales", String(S.year)], c);
       await save(["settings", "sales"], c); // 새 연도의 기본값
     },
-    extra: [{ label: "로그아웃", cls: "danger", onClick: logout }],
+    extra: [{ label: "🔗 가족 링크", onClick: showFamilyLink }],
   });
 }
 
 /* ================= ② 근무시간 ================= */
 function hoursConf() {
   const d = S.hours || {}, def = S.hoursDef || {};
+  const total = d.total ?? def.total ?? 0;
+  // 파트별 총 시간: 따로 정하지 않으면 이번 달 총 시간을 그대로 씀
+  const partTotals = d.partTotals || def.partTotals || [null, null, null];
   return {
-    total: d.total ?? def.total ?? 0,
+    total,
     parts: d.parts || def.parts || ["파트1", "파트2", "파트3"],
+    partTotals,
+    partBase: [0, 1, 2].map((i) => (has(partTotals[i]) ? partTotals[i] : total)),
   };
 }
 function renderHours() {
-  const { total, parts } = hoursConf();
+  const { total, parts, partBase } = hoursConf();
   const days = S.hours?.days || {};
   const last = new Date(S.hy, S.hm, 0).getDate();
   setHeader(`${S.hy}년 ${S.hm}월`, true);
@@ -408,6 +398,12 @@ function renderHours() {
   }
   const foot = el("tfoot");
   foot.append(tr(["합계", ...pt.map(hrs), hrs(cum), [total ? hrs(total - cum) : "", total - cum < 0 ? "neg" : ""]]));
+  // 파트별 남은 시간 = (파트 총 시간) − (그 파트 합계)
+  foot.append(tr([
+    "남은 시간",
+    ...pt.map((p, i) => [partBase[i] ? hrs(partBase[i] - p) : "", partBase[i] - p < 0 ? "neg" : "remain"]),
+    "", "",
+  ]));
   table.append(body, foot);
   const wrap = el("div", "table-wrap");
   wrap.append(table);
@@ -420,7 +416,7 @@ function renderHours() {
   ]);
 }
 function editHoursDay(d, wd) {
-  const { total, parts } = hoursConf();
+  const { total, parts, partTotals } = hoursConf();
   const v = S.hours?.days?.[d] || [];
   openDialog({
     title: `${S.hm}월 ${d}일 (${WEEK[wd]}) 근무시간`,
@@ -428,7 +424,7 @@ function editHoursDay(d, wd) {
     onSave: (x) => {
       const arr = [0, 1, 2].map((i) => parseHours(x[`p${i}`]));
       const key = ymKey(S.hy, S.hm);
-      return save(["hours", key], { total, parts, days: { [d]: arr.some(has) ? arr : deleteField() } });
+      return save(["hours", key], { total, parts, partTotals, days: { [d]: arr.some(has) ? arr : deleteField() } });
     },
     extra: v.some(has)
       ? [{ label: "지우기", cls: "danger", onClick: () => save(["hours", ymKey(S.hy, S.hm)], { days: { [d]: deleteField() } }) }]
@@ -436,24 +432,24 @@ function editHoursDay(d, wd) {
   });
 }
 function hoursSettings() {
-  const { total, parts } = hoursConf();
+  const { total, parts, partTotals } = hoursConf();
   openDialog({
     title: `${S.hy}년 ${S.hm}월 설정`,
     fields: [
       { name: "total", label: "이번 달 총 시간 (여기서 빼 나감)", value: total, hours: true },
-      { name: "p0", label: "파트 1 이름", value: parts[0] },
-      { name: "p1", label: "파트 2 이름", value: parts[1] },
-      { name: "p2", label: "파트 3 이름", value: parts[2] },
+      { row: [0, 1, 2].map((i) => ({ name: `p${i}`, label: `파트 ${i + 1} 이름`, value: parts[i] })) },
+      { row: [0, 1, 2].map((i) => ({ name: `t${i}`, label: `파트 ${i + 1} 총 시간`, value: partTotals[i], hours: true, placeholder: "비우면 위와 같음" })) },
     ],
     onSave: async (v) => {
       const c = {
         total: parseHours(v.total) || 0,
         parts: [v.p0.trim() || "파트1", v.p1.trim() || "파트2", v.p2.trim() || "파트3"],
+        partTotals: [0, 1, 2].map((i) => parseHours(v[`t${i}`])),
       };
       await save(["hours", ymKey(S.hy, S.hm)], c);
       await save(["settings", "hours"], c); // 다음 달의 기본값
     },
-    extra: [{ label: "로그아웃", cls: "danger", onClick: logout }],
+    extra: [{ label: "🔗 가족 링크", onClick: showFamilyLink }],
   });
 }
 
@@ -558,17 +554,20 @@ function travelSettings() {
         end: ok(v.end) ? v.end : conf.end,
       });
     },
-    extra: [{ label: "로그아웃", cls: "danger", onClick: logout }],
+    extra: [{ label: "🔗 가족 링크", onClick: showFamilyLink }],
   });
 }
 
 /* ================= 이벤트 ================= */
-async function logout() {
-  stopApp();
-  await signOut(auth);
-}
 function bindEvents() {
-  $("#login-btn").addEventListener("click", login);
+  $("#key-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const k = extractKey($("#key-input").value);
+    if (!k) { $("#key-error").textContent = "링크를 다시 확인해 주세요. 받은 링크 전체를 붙여 넣으면 됩니다."; return; }
+    localStorage.setItem("familyKey", k);
+    FKEY = k;
+    startApp();
+  });
   document.querySelectorAll(".bottom-nav button").forEach((b) =>
     b.addEventListener("click", () => setTab(b.dataset.tab)));
   const step = (dir) => {

@@ -34,6 +34,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--primary); color: #fff; font-size: 40px; font-weight: 700;
   display: grid; place-items: center;
 }
+.key-input {
+  width: 100%; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px; font-size: 16px; background: #fff;
+}
 .error { color: var(--expense) !important; font-size: 14px; min-height: 1em; }
 
 /* 버튼 */

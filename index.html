@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="장부">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div id="setup-screen" class="screen hidden">
@@ -22,14 +22,15 @@
     </div>
   </div>
 
-  <div id="login-screen" class="screen hidden">
-    <div class="login-box">
+  <div id="key-screen" class="screen hidden">
+    <form id="key-form" class="login-box">
       <div class="logo">₩</div>
       <h1>우리집 장부</h1>
-      <p>가족 구글 계정으로 로그인하세요</p>
-      <button id="login-btn" class="btn primary wide">Google 계정으로 로그인</button>
-      <p id="login-error" class="error"></p>
-    </div>
+      <p>가족에게 받은 링크를 눌러서 들어오세요.<br>또는 받은 링크를 아래에 붙여 넣으세요.</p>
+      <input id="key-input" class="key-input" autocomplete="off" placeholder="받은 링크 붙여넣기">
+      <button class="btn primary wide">들어가기</button>
+      <p id="key-error" class="error"></p>
+    </form>
   </div>
 
   <div id="app" class="hidden">
@@ -52,6 +53,6 @@
 
   <dialog id="dlg"><form id="dlg-form"></form></dialog>
   <div id="toast"></div>
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

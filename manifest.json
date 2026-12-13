@@ -1,7 +1,6 @@
 {
   "name": "우리집 장부",
   "short_name": "장부",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f5f2",
