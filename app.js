@@ -478,7 +478,7 @@ function hoursConf() {
   };
 }
 function renderHours() {
-  const { total, parts, partBase } = hoursConf();
+  const { total, parts } = hoursConf();
   const days = S.hd[HT()]?.days || {};
   const last = new Date(S.hy, S.hm, 0).getDate();
   setHeader(`${S.hy}년 ${S.hm}월`, true);
@@ -510,12 +510,6 @@ function renderHours() {
   }
   const foot = el("tfoot");
   foot.append(tr(["합계", ...pt.map(hrs), hrs(cum), [total ? hrs(total - cum) : "", total - cum < 0 ? "neg" : ""]]));
-  // 파트별 남은 시간 = (파트 총 시간) − (그 파트 합계)
-  foot.append(tr([
-    "남은 시간",
-    ...pt.map((p, i) => [partBase[i] ? hrs(partBase[i] - p) : "", partBase[i] - p < 0 ? "neg" : "remain"]),
-    "", "",
-  ]));
   table.append(body, foot);
   const wrap = el("div", "table-wrap");
   wrap.append(table);
@@ -550,13 +544,12 @@ function hoursSettings() {
     fields: [
       { name: "total", label: "이번 달 총 시간 (여기서 빼 나감)", value: total, hours: true },
       { row: [0, 1, 2].map((i) => ({ name: `p${i}`, label: `파트 ${i + 1} 이름`, value: parts[i] })) },
-      { row: [0, 1, 2].map((i) => ({ name: `t${i}`, label: `파트 ${i + 1} 총 시간`, value: partTotals[i], hours: true, placeholder: "비우면 위와 같음" })) },
     ],
     onSave: async (v) => {
       const c = {
         total: parseHours(v.total) || 0,
         parts: [v.p0.trim() || "파트1", v.p1.trim() || "파트2", v.p2.trim() || "파트3"],
-        partTotals: [0, 1, 2].map((i) => parseHours(v[`t${i}`])),
+        partTotals,
       };
       await save([HT(), ymKey(S.hy, S.hm)], c);
       await save(["settings", HT()], c); // 다음 달의 기본값
