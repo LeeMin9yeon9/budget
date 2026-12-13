@@ -152,9 +152,18 @@ const S = {
   travel: null,
 };
 const unsubs = {};
+let loadedOnce = false; // 한 번이라도 데이터를 읽었으면 '등록된 가족'으로 보고 오류가 나도 로그아웃시키지 않음
 function listen(key, ref, cb) {
   unsubs[key]?.();
-  unsubs[key] = onSnapshot(ref, (snap) => { cb(snap.exists() ? snap.data() : null); render(); }, handleDbError);
+  unsubs[key] = onSnapshot(ref, (snap) => {
+    loadedOnce = true;
+    cb(snap.exists() ? snap.data() : null);
+    render();
+  }, (err) => {
+    handleDbError(err);
+    // 일시적인 오류면 잠시 뒤 다시 연결
+    setTimeout(() => { if (auth.currentUser && key in unsubs) listen(key, ref, cb); }, 5000);
+  });
 }
 const save = (path, data) => setDoc(doc(db, ...path), { ...data, updatedAt: serverTimestamp() }, { merge: true });
 
@@ -198,14 +207,17 @@ function showLoginError(e) {
 async function handleDbError(e) {
   console.error(e);
   if (!auth?.currentUser) return;
-  if (e.code === "permission-denied") {
+  if (e.code === "permission-denied" && !loadedOnce) {
+    // 처음부터 읽기가 거부됨 = 등록되지 않은 계정
     const email = user?.email || "";
     stopApp();
     await signOut(auth);
     $("#login-error").textContent =
       `${email} 계정은 사용 권한이 없습니다. 관리자에게 이메일 등록을 요청하세요.`;
   } else {
-    toast(`오류: ${e.message || e.code}`);
+    toast(e.code === "permission-denied"
+      ? "잠시 연결이 끊겼어요. 다시 연결하는 중…"
+      : `오류: ${e.message || e.code}`);
   }
 }
 
@@ -220,6 +232,7 @@ function startApp() {
 }
 function stopApp() {
   for (const k of Object.keys(unsubs)) { unsubs[k]?.(); delete unsubs[k]; }
+  loadedOnce = false;
   show("#login-screen");
 }
 function subSales() {
