@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="장부">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div id="setup-screen" class="screen hidden">
@@ -45,8 +45,9 @@
     <p class="hint">줄을 누르면 입력·수정할 수 있어요</p>
 
     <nav class="bottom-nav">
+      <button data-tab="hours"><b>⏱</b><span>근무시간 1</span></button>
+      <button data-tab="hours2"><b>⏲</b><span>근무시간 2</span></button>
       <button data-tab="sales"><b>💰</b><span>월별 금액</span></button>
-      <button data-tab="hours"><b>⏱</b><span>근무시간</span></button>
       <button data-tab="travel"><b>✈️</b><span>여행비</span></button>
     </nav>
   </div>
@@ -87,6 +88,6 @@
     })();
   </script>
   <script nomodule>window.__appStarted = true; window.showAppError('이 브라우저는 너무 오래되어 열 수 없어요. Chrome으로 열어 주세요.');</script>
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>

@@ -185,15 +185,20 @@ async function openFamily() {
 const familyLink = () => `${location.origin}${location.pathname}#k=${FKEY}`;
 let FKEY = null;
 
+// 근무시간 탭 두 개: 'hours'(근무시간 1), 'hours2'(근무시간 2). 데이터와 설정은 서로 따로 저장
+const HTABS = ["hours", "hours2"];
+const HT = () => (S.tab === "hours2" ? "hours2" : "hours");
+const HNAME = () => (HT() === "hours2" ? "근무시간 2" : "근무시간 1");
+
 /* ================= 상태 ================= */
 let db, user;
 const S = {
-  tab: store.get("tab") || "sales",
+  tab: ["hours", "hours2", "sales", "travel"].includes(store.get("tab")) ? store.get("tab") : "hours",
   year: today.getFullYear(),
   hy: today.getFullYear(),
   hm: today.getMonth() + 1,
   sales: null, salesDef: null,
-  hours: null, hoursDef: null,
+  hd: { hours: null, hours2: null }, hdef: { hours: null, hours2: null },
   travel: null,
 };
 const unsubs = {};
@@ -235,7 +240,7 @@ function startApp() {
   if (!location.hash.includes(FKEY)) history.replaceState(null, "", `#k=${FKEY}`);
   show("#app");
   listen("salesDef", fdoc("settings", "sales"), (d) => (S.salesDef = d));
-  listen("hoursDef", fdoc("settings", "hours"), (d) => (S.hoursDef = d));
+  for (const h of HTABS) listen(`def_${h}`, fdoc("settings", h), (d) => (S.hdef[h] = d));
   listen("travel", fdoc("travel", "main"), (d) => (S.travel = d));
   subSales();
   subHours();
@@ -246,8 +251,10 @@ function subSales() {
   listen("sales", fdoc("sales", String(S.year)), (d) => (S.sales = d));
 }
 function subHours() {
-  S.hours = null;
-  listen("hours", fdoc("hours", ymKey(S.hy, S.hm)), (d) => (S.hours = d));
+  for (const h of HTABS) {
+    S.hd[h] = null;
+    listen(h, fdoc(h, ymKey(S.hy, S.hm)), (d) => (S.hd[h] = d));
+  }
 }
 function showFamilyLink() {
   openDialog({
@@ -271,7 +278,7 @@ function setTab(tab) {
 function render() {
   if (!user) return;
   try {
-    ({ sales: renderSales, hours: renderHours, travel: renderTravel })[S.tab]();
+    ({ sales: renderSales, hours: renderHours, hours2: renderHours, travel: renderTravel })[S.tab]();
   } catch (e) {
     console.error(e);
     window.showAppError?.(`${S.tab} 화면 오류: ${e.message}`);
@@ -391,9 +398,9 @@ function salesSettings() {
   });
 }
 
-/* ================= ② 근무시간 ================= */
+/* ================= ② 근무시간 1·2 (서로 따로 저장) ================= */
 function hoursConf() {
-  const d = S.hours || {}, def = S.hoursDef || {};
+  const d = S.hd[HT()] || {}, def = S.hdef[HT()] || {};
   const total = d.total ?? def.total ?? 0;
   // 파트별 총 시간: 따로 정하지 않으면 이번 달 총 시간을 그대로 씀
   const partTotals = d.partTotals || def.partTotals || [null, null, null];
@@ -406,9 +413,10 @@ function hoursConf() {
 }
 function renderHours() {
   const { total, parts, partBase } = hoursConf();
-  const days = S.hours?.days || {};
+  const days = S.hd[HT()]?.days || {};
   const last = new Date(S.hy, S.hm, 0).getDate();
   setHeader(`${S.hy}년 ${S.hm}월`, true);
+  $("#period").title = HNAME();
 
   let cum = 0;
   const pt = [0, 0, 0];
@@ -454,24 +462,24 @@ function renderHours() {
 }
 function editHoursDay(d, wd) {
   const { total, parts, partTotals } = hoursConf();
-  const v = S.hours?.days?.[d] || [];
+  const v = S.hd[HT()]?.days?.[d] || [];
   openDialog({
-    title: `${S.hm}월 ${d}일 (${WEEK[wd]}) 근무시간`,
+    title: `${HNAME()} · ${S.hm}월 ${d}일 (${WEEK[wd]})`,
     fields: [{ row: parts.map((p, i) => ({ name: `p${i}`, label: p, value: v[i], hours: true, placeholder: "0" })) }],
     onSave: (x) => {
       const arr = [0, 1, 2].map((i) => parseHours(x[`p${i}`]));
       const key = ymKey(S.hy, S.hm);
-      return save(["hours", key], { total, parts, partTotals, days: { [d]: arr.some(has) ? arr : deleteField() } });
+      return save([HT(), key], { total, parts, partTotals, days: { [d]: arr.some(has) ? arr : deleteField() } });
     },
     extra: v.some(has)
-      ? [{ label: "지우기", cls: "danger", onClick: () => save(["hours", ymKey(S.hy, S.hm)], { days: { [d]: deleteField() } }) }]
+      ? [{ label: "지우기", cls: "danger", onClick: () => save([HT(), ymKey(S.hy, S.hm)], { days: { [d]: deleteField() } }) }]
       : [],
   });
 }
 function hoursSettings() {
   const { total, parts, partTotals } = hoursConf();
   openDialog({
-    title: `${S.hy}년 ${S.hm}월 설정`,
+    title: `${HNAME()} · ${S.hy}년 ${S.hm}월 설정`,
     fields: [
       { name: "total", label: "이번 달 총 시간 (여기서 빼 나감)", value: total, hours: true },
       { row: [0, 1, 2].map((i) => ({ name: `p${i}`, label: `파트 ${i + 1} 이름`, value: parts[i] })) },
@@ -483,8 +491,8 @@ function hoursSettings() {
         parts: [v.p0.trim() || "파트1", v.p1.trim() || "파트2", v.p2.trim() || "파트3"],
         partTotals: [0, 1, 2].map((i) => parseHours(v[`t${i}`])),
       };
-      await save(["hours", ymKey(S.hy, S.hm)], c);
-      await save(["settings", "hours"], c); // 다음 달의 기본값
+      await save([HT(), ymKey(S.hy, S.hm)], c);
+      await save(["settings", HT()], c); // 다음 달의 기본값
     },
     extra: [{ label: "🔗 가족 링크", onClick: showFamilyLink }],
   });
@@ -609,7 +617,7 @@ function bindEvents() {
     b.addEventListener("click", () => setTab(b.dataset.tab)));
   const step = (dir) => {
     if (S.tab === "sales") { S.year += dir; subSales(); }
-    else if (S.tab === "hours") {
+    else if (HTABS.includes(S.tab)) {
       S.hm += dir;
       if (S.hm < 1) { S.hm = 12; S.hy--; }
       if (S.hm > 12) { S.hm = 1; S.hy++; }
@@ -625,6 +633,6 @@ function bindEvents() {
   $("#prev").addEventListener("click", () => step(-1));
   $("#next").addEventListener("click", () => step(1));
   $("#settings-btn").addEventListener("click", () =>
-    ({ sales: salesSettings, hours: hoursSettings, travel: travelSettings })[S.tab]());
+    ({ sales: salesSettings, hours: hoursSettings, hours2: hoursSettings, travel: travelSettings })[S.tab]());
   $("#dlg").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 }
