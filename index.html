@@ -4,115 +4,53 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2f6f5e">
-  <title>우리집 가계부</title>
+  <title>우리집 장부</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="가계부">
+  <meta name="apple-mobile-web-app-title" content="장부">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Firebase 설정 전 안내 -->
   <div id="setup-screen" class="screen hidden">
     <div class="login-box">
       <div class="logo">₩</div>
       <h1>설정이 필요해요</h1>
-      <p><code>firebase-config.js</code> 파일에 Firebase 설정값을 넣어 주세요.<br>자세한 방법은 <code>README.md</code>를 참고하세요.</p>
+      <p><code>firebase-config.js</code> 파일에 Firebase 설정값을 넣어 주세요.</p>
     </div>
   </div>
 
-  <!-- 로그인 -->
   <div id="login-screen" class="screen hidden">
     <div class="login-box">
       <div class="logo">₩</div>
-      <h1>우리집 가계부</h1>
+      <h1>우리집 장부</h1>
       <p>가족 구글 계정으로 로그인하세요</p>
       <button id="login-btn" class="btn primary wide">Google 계정으로 로그인</button>
       <p id="login-error" class="error"></p>
     </div>
   </div>
 
-  <!-- 메인 화면 -->
   <div id="app" class="hidden">
     <header>
-      <button id="prev-month" class="icon-btn" aria-label="이전 달">‹</button>
-      <h1 id="month-label"></h1>
-      <button id="next-month" class="icon-btn" aria-label="다음 달">›</button>
+      <button id="prev" class="icon-btn" aria-label="이전">‹</button>
+      <h1 id="period"></h1>
+      <button id="next" class="icon-btn" aria-label="다음">›</button>
       <button id="settings-btn" class="icon-btn settings" aria-label="설정">⚙</button>
     </header>
+    <section id="cards" class="summary"></section>
+    <main id="content"></main>
+    <p class="hint">줄을 누르면 입력·수정할 수 있어요</p>
 
-    <section class="summary">
-      <div class="card"><span>수입</span><strong id="sum-income" class="income">0원</strong></div>
-      <div class="card"><span>지출</span><strong id="sum-expense" class="expense">0원</strong></div>
-      <div class="card"><span>잔액</span><strong id="sum-balance">0원</strong></div>
-    </section>
-
-    <section id="budget-box" class="budget hidden">
-      <div class="budget-text"><span>이번 달 예산</span><span id="budget-text"></span></div>
-      <div class="bar"><div id="budget-bar"></div></div>
-    </section>
-
-    <nav class="tabs">
-      <button class="tab active" data-tab="list">내역</button>
-      <button class="tab" data-tab="stats">통계</button>
+    <nav class="bottom-nav">
+      <button data-tab="sales"><b>💰</b><span>월별 금액</span></button>
+      <button data-tab="hours"><b>⏱</b><span>근무시간</span></button>
+      <button data-tab="travel"><b>✈️</b><span>여행비</span></button>
     </nav>
-
-    <main>
-      <section id="tab-list"></section>
-      <section id="tab-stats" class="hidden"></section>
-    </main>
-
-    <button id="add-btn" class="fab" aria-label="내역 추가">+</button>
   </div>
 
-  <!-- 내역 입력/수정 -->
-  <dialog id="entry-dialog">
-    <form id="entry-form">
-      <h2 id="entry-title">내역 추가</h2>
-      <div class="type-toggle">
-        <label><input type="radio" name="type" value="expense" checked><span>지출</span></label>
-        <label><input type="radio" name="type" value="income"><span>수입</span></label>
-      </div>
-      <label class="field">금액
-        <input name="amount" inputmode="numeric" autocomplete="off" required placeholder="0">
-      </label>
-      <label class="field">분류
-        <select name="category"></select>
-      </label>
-      <label class="field">날짜
-        <input name="date" type="date" required>
-      </label>
-      <label class="field">메모
-        <input name="memo" maxlength="100" autocomplete="off" placeholder="예: 마트 장보기">
-      </label>
-      <div class="actions">
-        <button type="button" id="delete-btn" class="btn danger hidden">삭제</button>
-        <span class="spacer"></span>
-        <button type="button" id="cancel-btn" class="btn">취소</button>
-        <button type="submit" class="btn primary">저장</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- 설정 -->
-  <dialog id="settings-dialog">
-    <form id="settings-form">
-      <h2>설정</h2>
-      <label class="field">월 예산 (지출 한도, 비워두면 표시 안 함)
-        <input name="budget" inputmode="numeric" autocomplete="off" placeholder="예: 2,000,000">
-      </label>
-      <p class="muted" id="user-info"></p>
-      <div class="actions">
-        <button type="button" id="logout-btn" class="btn danger">로그아웃</button>
-        <span class="spacer"></span>
-        <button type="button" id="settings-cancel" class="btn">닫기</button>
-        <button type="submit" class="btn primary">저장</button>
-      </div>
-    </form>
-  </dialog>
-
+  <dialog id="dlg"><form id="dlg-form"></form></dialog>
   <div id="toast"></div>
   <script type="module" src="app.js"></script>
 </body>

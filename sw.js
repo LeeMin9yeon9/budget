@@ -1,6 +1,6 @@
 // 앱 화면 파일을 캐시해 빠르게 열리게 합니다. 항상 최신 파일을 먼저 시도하고(network-first),
 // 인터넷이 끊겼을 때만 캐시를 씁니다. 그래서 파일을 고치면 바로 반영됩니다.
-const CACHE = "budget-v1";
+const CACHE = "budget-v2";
 const ASSETS = [
   "./", "./index.html", "./style.css", "./app.js", "./firebase-config.js",
   "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png",
