@@ -4,6 +4,14 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
+window.__appStarted = true;
+
+// 일부 앱 내부 브라우저는 저장소 사용을 막아서 오류가 나므로 안전하게 감쌈
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장 불가 */ } },
+};
+
 /* ================= 도우미 ================= */
 const $ = (s) => document.querySelector(s);
 const pad = (n) => String(n).padStart(2, "0");
@@ -146,8 +154,8 @@ function extractKey(text) {
 }
 function readKey() {
   const fromUrl = extractKey(location.hash);
-  if (fromUrl) { localStorage.setItem("familyKey", fromUrl); return fromUrl; }
-  return extractKey(localStorage.getItem("familyKey"));
+  if (fromUrl) { store.set("familyKey", fromUrl); return fromUrl; }
+  return extractKey(store.get("familyKey"));
 }
 const familyLink = () => `${location.origin}${location.pathname}#k=${FKEY}`;
 let FKEY = null;
@@ -155,7 +163,7 @@ let FKEY = null;
 /* ================= 상태 ================= */
 let db, user;
 const S = {
-  tab: localStorage.getItem("tab") || "sales",
+  tab: store.get("tab") || "sales",
   year: today.getFullYear(),
   hy: today.getFullYear(),
   hm: today.getMonth() + 1,
@@ -231,14 +239,19 @@ function showFamilyLink() {
 
 function setTab(tab) {
   S.tab = tab;
-  localStorage.setItem("tab", tab);
+  store.set("tab", tab);
   document.querySelectorAll(".bottom-nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   render();
   window.scrollTo(0, 0);
 }
 function render() {
   if (!user) return;
-  ({ sales: renderSales, hours: renderHours, travel: renderTravel })[S.tab]();
+  try {
+    ({ sales: renderSales, hours: renderHours, travel: renderTravel })[S.tab]();
+  } catch (e) {
+    console.error(e);
+    window.showAppError?.(`${S.tab} 화면 오류: ${e.message}`);
+  }
 }
 function setCards(items) {
   const c = $("#cards");
@@ -564,7 +577,7 @@ function bindEvents() {
     e.preventDefault();
     const k = extractKey($("#key-input").value);
     if (!k) { $("#key-error").textContent = "링크를 다시 확인해 주세요. 받은 링크 전체를 붙여 넣으면 됩니다."; return; }
-    localStorage.setItem("familyKey", k);
+    store.set("familyKey", k);
     FKEY = k;
     startApp();
   });

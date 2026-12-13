@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="장부">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div id="setup-screen" class="screen hidden">
@@ -53,6 +53,40 @@
 
   <dialog id="dlg"><form id="dlg-form"></form></dialog>
   <div id="toast"></div>
-  <script type="module" src="app.js?v=4"></script>
+  <div id="err-box" class="hidden"></div>
+
+  <!-- 오래된 브라우저 대비 + 문제가 생기면 화면에 원인 표시 -->
+  <script>
+    (function () {
+      if (!Element.prototype.replaceChildren) {
+        Element.prototype.replaceChildren = function () {
+          while (this.firstChild) this.removeChild(this.firstChild);
+          this.append.apply(this, arguments);
+        };
+      }
+      function browserInfo() {
+        var ua = navigator.userAgent;
+        var m = ua.match(/(SamsungBrowser|KAKAOTALK|NAVER|Chrome|Version)\/[\d.]+/g);
+        return (m ? m.join(' ') : ua.slice(0, 80)) + (/wv\)/.test(ua) ? ' (앱 내부 브라우저)' : '');
+      }
+      window.showAppError = function (msg) {
+        var box = document.getElementById('err-box');
+        if (!box) return;
+        box.className = '';
+        box.textContent = '문제가 생겼어요. 이 화면을 캡처해서 보내 주세요.\n' + msg + '\n[' + browserInfo() + ']';
+      };
+      window.addEventListener('error', function (e) {
+        window.showAppError((e.message || '알 수 없는 오류') + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        window.showAppError(String(e.reason && (e.reason.message || e.reason.code) || e.reason));
+      });
+      setTimeout(function () {
+        if (!window.__appStarted) window.showAppError('앱이 시작되지 않았어요. Chrome 브라우저로 열어 주세요.');
+      }, 8000);
+    })();
+  </script>
+  <script nomodule>window.__appStarted = true; window.showAppError('이 브라우저는 너무 오래되어 열 수 없어요. Chrome으로 열어 주세요.');</script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>
