@@ -185,6 +185,41 @@ async function openFamily() {
 const familyLink = () => `${location.origin}${location.pathname}#k=${FKEY}`;
 let FKEY = null;
 
+/* ---------- 공휴일 (대체공휴일 포함) ---------- */
+// 2026~2029년은 미리 넣어 두고, 그 뒤 연도는 공개 공휴일 데이터에서 받아 와 기기에 저장
+const HOLIDAYS = new Set([
+  "2026-01-01", "2026-02-16", "2026-02-17", "2026-02-18", "2026-03-02", "2026-05-01", "2026-05-05", "2026-05-25",
+  "2026-06-03", "2026-06-06", "2026-07-17", "2026-08-17", "2026-09-24", "2026-09-25", "2026-09-26", "2026-10-05",
+  "2026-10-09", "2026-12-25",
+  "2027-01-01", "2027-02-06", "2027-02-08", "2027-02-09", "2027-03-01", "2027-05-03", "2027-05-05", "2027-05-13",
+  "2027-06-06", "2027-07-19", "2027-08-16", "2027-09-14", "2027-09-15", "2027-09-16", "2027-10-04", "2027-10-11",
+  "2027-12-27",
+  "2028-01-01", "2028-01-26", "2028-01-27", "2028-01-28", "2028-03-01", "2028-04-12", "2028-05-01", "2028-05-02",
+  "2028-05-05", "2028-06-06", "2028-07-17", "2028-08-15", "2028-10-02", "2028-10-03", "2028-10-04", "2028-10-05",
+  "2028-10-09", "2028-12-25",
+  "2029-01-01", "2029-02-12", "2029-02-13", "2029-02-14", "2029-03-01", "2029-05-01", "2029-05-07", "2029-05-21",
+  "2029-06-06", "2029-07-17", "2029-08-15", "2029-09-21", "2029-09-22", "2029-09-24", "2029-10-03", "2029-10-09",
+  "2029-12-25",
+]);
+const holidayYears = new Set([2026, 2027, 2028, 2029]);
+async function ensureHolidays(y) {
+  if (holidayYears.has(y)) return;
+  let list = null;
+  try { list = JSON.parse(store.get(`holidays${y}`) || "null"); } catch { list = null; }
+  if (!list) {
+    try {
+      const r = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${y}/KR`);
+      list = (await r.json()).map((h) => h.date);
+      store.set(`holidays${y}`, JSON.stringify(list));
+    } catch (e) { console.error(e); return; }
+  }
+  list.forEach((d) => HOLIDAYS.add(d));
+  holidayYears.add(y);
+}
+const isHoliday = (y, m, d) => HOLIDAYS.has(`${y}-${pad(m)}-${pad(d)}`);
+// 일요일 또는 공휴일
+const isOffDay = (y, m, d) => new Date(y, m - 1, d).getDay() === 0 || isHoliday(y, m, d);
+
 // 근무시간 탭 두 개: 'hours'(근무시간 1), 'hours2'(근무시간 2). 데이터와 설정은 서로 따로 저장
 const HTABS = ["hours", "hours2"];
 const HT = () => (S.tab === "hours2" ? "hours2" : "hours");
@@ -251,9 +286,40 @@ function subSales() {
   listen("sales", fdoc("sales", String(S.year)), (d) => (S.sales = d));
 }
 function subHours() {
+  const key = ymKey(S.hy, S.hm);
   for (const h of HTABS) {
     S.hd[h] = null;
-    listen(h, fdoc(h, ymKey(S.hy, S.hm)), (d) => (S.hd[h] = d));
+    listen(h, fdoc(h, key), (d) => { S.hd[h] = d; maybeAutofill(h, key, d); });
+  }
+  ensureHolidays(S.hy).then(render);
+}
+
+// 기본값 자동 채우기: 각 달을 처음 열 때 '주간' 칸이 비어 있는 날을
+// 월~토 8시간, 일요일·공휴일 12시간으로 채움. 한 번 채운 달은 다시 채우지 않음(수정·삭제한 값 유지)
+const AUTOFILL_FROM = "2026-12";
+const filling = new Set();
+async function maybeAutofill(h, key, data) {
+  if (key < AUTOFILL_FROM || data?.autofilled || filling.has(h + key)) return;
+  filling.add(h + key);
+  try {
+    const [y, m] = key.split("-").map(Number);
+    await ensureHolidays(y);
+    const parts = data?.parts || S.hdef[h]?.parts || [];
+    const pi = Math.max(0, parts.indexOf("주간"));
+    const days = data?.days || {};
+    const patch = {};
+    for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) {
+      const cur = days[d] || [];
+      if (has(cur[pi])) continue;
+      const arr = [0, 1, 2].map((i) => (has(cur[i]) ? cur[i] : null));
+      arr[pi] = isOffDay(y, m, d) ? 12 : 8;
+      patch[d] = arr;
+    }
+    await setDoc(fdoc(h, key), { days: patch, autofilled: true, updatedAt: serverTimestamp() }, { merge: true });
+  } catch (e) {
+    console.error(e);
+  } finally {
+    filling.delete(h + key);
   }
 }
 function showFamilyLink() {
@@ -431,7 +497,8 @@ function renderHours() {
     cum += daySum;
     const wd = new Date(S.hy, S.hm - 1, d).getDay();
     const isToday = S.hy === today.getFullYear() && S.hm === today.getMonth() + 1 && d === today.getDate();
-    const cls = ["click", wd === 0 ? "sun" : wd === 6 ? "sat" : "", isToday ? "today" : ""].join(" ");
+    const off = wd === 0 || isHoliday(S.hy, S.hm, d);
+    const cls = ["click", off ? "sun" : wd === 6 ? "sat" : "", isToday ? "today" : ""].join(" ");
     const row = tr([
       `${d} (${WEEK[wd]})`,
       ...[0, 1, 2].map((i) => (has(v[i]) ? hrs(v[i]) : "")),
