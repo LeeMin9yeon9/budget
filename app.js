@@ -511,16 +511,34 @@ function renderHours() {
   const foot = el("tfoot");
   foot.append(tr(["합계", ...pt.map(hrs), hrs(cum), [total ? hrs(total - cum) : "", total - cum < 0 ? "neg" : ""]]));
   table.append(body, foot);
-  const wrap = el("div", "table-wrap");
+  // 표 안에서만 스크롤 → 위쪽(달·카드·표 머리줄)은 고정. 다시 그려도 스크롤 위치 유지
+  const k = `${HT()}-${S.hy}-${S.hm}`;
+  const old = $("#content .table-wrap.scroll-y");
+  const keep = old && old.dataset.k === k ? [old.scrollTop, old.scrollLeft] : null;
+  const wrap = el("div", "table-wrap scroll-y");
+  wrap.dataset.k = k;
   wrap.append(table);
-  $("#content").replaceChildren(wrap);
 
   setCards([
-    ["이번 달 총 시간", total ? `${hrs(total)}시간` : "⚙에서 설정"],
+    [HNAME(), total ? `${hrs(total)}시간` : "⚙에서 설정"],
     ["일한 시간", `${hrs(cum)}시간`],
     ["남은 시간", `${hrs(total - cum)}시간`, total - cum < 0],
   ]);
+  $("#content").replaceChildren(wrap);
+  fitScroll();
+  if (keep) [wrap.scrollTop, wrap.scrollLeft] = keep;
 }
+// 표 높이를 화면에 맞춤 (아래 탭·안내문 자리만큼 뺌)
+function fitScroll() {
+  const wrap = $("#content .table-wrap.scroll-y");
+  if (!wrap) return;
+  const hint = $(".hint");
+  const hintH = hint ? hint.offsetHeight + parseFloat(getComputedStyle(hint).marginTop || 0) : 0;
+  const padB = parseFloat(getComputedStyle($("#app")).paddingBottom || 0);
+  const top = wrap.getBoundingClientRect().top + window.scrollY;
+  wrap.style.maxHeight = `${Math.max(220, window.innerHeight - top - hintH - padB - 4)}px`;
+}
+window.addEventListener("resize", fitScroll);
 function editHoursDay(d, wd) {
   const { total, parts, partTotals } = hoursConf();
   const v = S.hd[HT()]?.days?.[d] || [];
