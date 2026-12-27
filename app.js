@@ -524,6 +524,7 @@ function renderHours() {
     ["일한 시간", `${hrs(cum)}시간`],
     ["남은 시간", `${hrs(total - cum)}시간`, total - cum < 0],
   ]);
+  $("#cards .card span")?.classList.add("name");
   $("#content").replaceChildren(wrap);
   fitScroll();
   if (keep) [wrap.scrollTop, wrap.scrollLeft] = keep;

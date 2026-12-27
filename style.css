@@ -70,6 +70,7 @@ header .settings { position: absolute; right: -6px; font-size: 22px; color: var(
   display: flex; flex-direction: column; gap: 3px; min-width: 0;
 }
 .card span { font-size: 12.5px; color: var(--muted); }
+.card span.name { font-size: 16px; font-weight: 700; color: var(--text); }
 .card strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 /* 표 */
